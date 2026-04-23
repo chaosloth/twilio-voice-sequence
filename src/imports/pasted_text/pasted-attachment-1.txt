@@ -1,0 +1,109 @@
+Create visualisations that will be used in slides in 16:9 format. Illustrations must be in Twilio style. Commence with creating the following sequence digram in an interactive way:
+
+
+Here is a highly detailed sequence diagram illustrating the end-to-end call flow from a customer in Richmond, Victoria, to a business number in Sydney, NSW, that is managed by Twilio and configured to forward to a physical endpoint.
+
+This diagram covers the two-legged call model (A-Leg and B-Leg), highlighting SIP signaling, Twilio’s TwiML application logic, and the HTTP webhook cycle.
+
+Call Flow Sequence Diagram: Richmond, VIC to Sydney, NSW
+Code snippet
+sequenceDiagram
+    autonumber
+    actor Customer as Customer (Richmond, VIC)<br>+61-4-XXXX-XXXX
+    participant CarrierA as Originating Carrier<br>(Telstra/Optus/Vodafone)
+    participant SuperNet as Twilio Super Network<br>(Australian PoP)
+    participant MediaAS as Twilio Media<br>Application Server
+    participant BizApp as Business Application Server<br>(Customer's Web Server)
+    participant CarrierB as Terminating Carrier<br>(Sydney PSTN Gateway)
+    actor BizPhone as Business Endpoint (Sydney)<br>+61-2-XXXX-XXXX
+
+    Note over Customer, CarrierA: **--- A-Leg: Call Initiation ---**
+    Customer->>CarrierA: Dials Sydney Number<br>(+61-2-YYYY-YYYY)
+    CarrierA->>SuperNet: SIP INVITE<br>(To: +612YYYYYYYY, From: +614XXXXXXXX)
+    Note right of CarrierA: Carriers utilize SS7/ISUP and<br>eventually SIP to interconnect.
+
+    Note over SuperNet, MediaAS: **--- Ingress & Lookup ---**
+    SuperNet->>MediaAS: Route SIP INVITE
+    Note right of SuperNet: Twilio internal fabric maps<br>the 'To' number to AccountSid<br>and config.
+
+    Note over MediaAS, BizApp: **--- The TwiML Webhook Cycle ---**
+    MediaAS->>BizApp: HTTP POST<br>(Request URL for the Phone Number)
+    Note right of MediaAS: **Key POST Parameters:**<br>CallSid, AccountSid, From (+614XXXXXXXX),<br>To (+612YYYYYYYY), Direction (inbound),<br>FromCity (Richmond), FromState (VIC),<br>ApiVersion, CallStatus (ringing)
+    activate BizApp
+    BizApp-->>MediaAS: HTTP 200 OK<br>(Returns TwiML XML Payload)
+    deactivate BizApp
+    Note left of BizApp: **TwiML Response:**<br>&lt;Response&gt;<br>&nbsp;&nbsp;&lt;Dial callerId='+612YYYYYYYY'&gt;<br>&nbsp;&nbsp;&nbsp;&nbsp;&lt;Number&gt;+612XXXXXXXX&lt;/Number&gt;<br>&nbsp;&nbsp;&lt;/Dial&gt;<br>&lt;/Response&gt;
+
+    Note over MediaAS, CarrierB: **--- B-Leg: Outbound Call Creation ---**
+    MediaAS->>SuperNet: Create Outbound Call<br>(Executes &lt;Dial&gt; / &lt;Number&gt;)
+    SuperNet->>CarrierB: SIP INVITE<br>(To: +612XXXXXXXX, From: +612YYYYYYYY)
+    Note right of SuperNet: The B-Leg From/CallerId is<br>the business's Twilio Number.
+
+    Note over CarrierB, BizPhone: **--- Call Setup ---**
+    CarrierB->>BizPhone: Alerting/Ringing
+    BizPhone-->>CarrierB: Answers (SIP 200 OK)
+    CarrierB-->>SuperNet: SIP 200 OK
+    SuperNet-->>MediaAS: B-Leg Established
+
+    Note over Customer, BizPhone: **--- Call Bridging ---**
+    MediaAS->>SuperNet: Send SIP 200 OK to A-Leg
+    SuperNet->>CarrierA: SIP 200 OK
+    Note left of MediaAS: Twilio answers the A-Leg<br>only when the B-Leg connects.
+    CarrierA-->>Customer: Connected
+
+    Note over Customer, BizPhone: **RTP (Audio) Media Flows**<br>Customer <-> CarrierA <-> Twilio <-> CarrierB <-> Business Phone
+    Note over Customer, BizPhone: **--- The Conversation ---**
+Detailed Step-by-Step Breakdown
+1. A-Leg Initiation (Customer to Twilio)
+
+Step 1: The customer in Richmond, VIC, dials the Sydney number from their mobile device. The phone connects to a local cell tower (RAN - Radio Access Network).
+
+Step 2: The customer's mobile carrier (Telstra, Optus, or Vodafone) analyzes the dialed number (To: +612YYYYYYYY) and determines the route. Through agreements and the LNP (Local Number Portability) database, it identifies that this number is hosted by Twilio. It constructs a SIP INVITE message and sends it toward a Twilio Point of Presence (PoP) in Australia (most likely Sydney, AU1).
+
+Step 3: Twilio's Super Network receives the SIP INVITE. The signaling infrastructure authenticates the request and performs an internal lookup. It maps the dialed phone number to the specific Twilio AccountSid and identifies the unique application configuration (specifically, the Webhook/Request URL).
+
+2. The Webhook Cycle and TwiML Execution
+
+Step 4: A Twilio Media Application Server (AS) is assigned to handle this call. The Application Server is responsible for making logical decisions. It sends an HTTP POST request to the business's web server (BizApp). This is the core 'webhook' that triggers the call logic.
+
+POST Parameters: This request contains crucial data. Note the inclusion of location data derived from the caller’s phone number prefix (this is 'best effort' location data):
+
+CallSid: A unique identifier (CA...) for this specific call leg.
+
+From: The customer’s phone number (+614XXXXXXXX).
+
+To: The business’s Twilio number (+612YYYYYYYY).
+
+FromCity: Richmond
+
+FromState: VIC
+
+CallStatus: ringing
+
+Step 5: The business's application server (BizApp) receives this webhook. The application code (perhaps written in Node.js, Python, or PHP) determines how to handle an incoming call to that Sydney number. It decides to forward the call. It responds to Twilio's request with an HTTP 200 OK status and a payload of TwiML (Twilio Markup Language).
+
+Example TwiML Response:
+
+XML
+<Response>
+  <Dial callerId="+612YYYYYYYY">
+    <Number>+612XXXXXXXX</Number>
+  </Dial>
+</Response>
+This TwiML instructs Twilio to forward the call (<Dial>) to the internal phone number of the physical location in Sydney (<Number>). It also specifies that the callerId presented to the business phone should be the Sydney Twilio number, not the original customer's number.
+
+3. B-Leg Creation and Call Bridging
+
+Step 6: The Twilio Media Application Server receives and parses the TwiML response. Upon seeing the <Dial> verb, it initiates a new outbound call (the B-Leg) to the number specified.
+
+Step 7: Twilio signaling infrastructure chooses an appropriate terminating carrier (CarrierB) based on cost, quality, and route availability. It sends a SIP INVITE to CarrierB (To: +612XXXXXXXX, From: +612YYYYYYYY).
+
+Step 8: CarrierB processes the request and routes the call to the actual phone in the Sydney office. The phone begins to ring.
+
+Step 9: A person in the Sydney office answers the phone. The physical endpoint sends a SIP signaling message (often propagated as an ISUP/SS7 Answer Message (ANM) and converted back to SIP 200 OK by CarrierB) back to Twilio.
+
+Step 10: The Twilio Super Network receives the SIP 200 OK. It notifies the Media Application Server that the B-Leg is established.
+
+Step 11: The Media Application Server now connects the call legs. It must "answer" the original incoming A-Leg. It instructs the signaling layer to send a SIP 200 OK to CarrierA (the customer’s carrier), which has been waiting in a Ringing state (via 180 Ringing).
+
+Step 12: The call is now fully established and connected. RTP (Real-time Transport Protocol) audio streams flow directly through Twilio, connecting the customer in Richmond, VIC, to the business endpoint in Sydney, NSW. Twilio manages this media session, providing low-latency audio bridging.
