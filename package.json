@@ -1,11 +1,12 @@
 {
   "name": "twilio-voice-sequence",
-  "author": "Chris Connolly <cconnolly@twilio.com",
+  "author": "Chris Connolly <cconnolly@twilio.com>",
   "private": true,
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && cp serverless/dist/index.html serverless/dist/assets/index.html",
+    "deploy": "pnpm build && cd serverless && npm run deploy",
     "dev": "vite"
   },
   "dependencies": {

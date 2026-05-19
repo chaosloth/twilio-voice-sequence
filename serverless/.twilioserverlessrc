@@ -1,0 +1,8 @@
+{
+	"commands": {},
+	"environments": {},
+	"projects": {},
+	"runtime": "node18",
+	"overrideExistingProject": true,
+	"serviceName": "voice-sequence"
+}
